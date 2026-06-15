@@ -18,7 +18,7 @@ export default function AdminCoupons() {
   const [form, setForm] = useState<any>(empty);
 
   const load = () => supabase.from("coupons").select("*").order("created_at",{ascending:false}).then(({data})=>setItems(data??[]));
-  useEffect(load, []);
+  useEffect(() => { load(); }, []);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
