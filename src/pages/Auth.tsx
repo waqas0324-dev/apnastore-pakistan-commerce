@@ -17,6 +17,7 @@ export default function Auth() {
   const [loading, setLoading] = useState(false);
   const [signIn, setSignIn] = useState({ email: "", password: "" });
   const [signUp, setSignUp] = useState({ full_name: "", email: "", phone: "", password: "" });
+  const [verificationSent, setVerificationSent] = useState(false);
 
   useEffect(() => { if (user) navigate("/account"); }, [user, navigate]);
 
@@ -25,7 +26,12 @@ export default function Auth() {
     setLoading(true);
     const { error } = await supabase.auth.signInWithPassword(signIn);
     setLoading(false);
-    if (error) toast.error(error.message);
+    if (error) {
+      const message = error.message.toLowerCase().includes("email not confirmed")
+        ? "Please verify your email first. Check your inbox for the verification link."
+        : error.message;
+      toast.error(message);
+    }
     else { toast.success("Welcome back!"); navigate("/account"); }
   };
 
@@ -36,28 +42,45 @@ export default function Auth() {
     const { error } = await supabase.auth.signUp({
       email: signUp.email,
       password: signUp.password,
-      options: { emailRedirectTo: `${window.location.origin}/`, data: { full_name: signUp.full_name, phone: signUp.phone } },
+      options: { emailRedirectTo: `${window.location.origin}/auth`, data: { full_name: signUp.full_name, phone: signUp.phone } },
     });
     setLoading(false);
     if (error) toast.error(error.message);
-    else { toast.success("Account created! You can now sign in."); navigate("/account"); }
+    else { 
+      toast.success("Account created! Check your email to verify your account."); 
+      setVerificationSent(true);
+      // Show the verification message instead of redirecting
+      setSignUp({ full_name: "", email: "", phone: "", password: "" });
+    }
   };
 
   return (
     <StoreLayout>
       <div className="container-app py-12 max-w-md mx-auto">
-        <Tabs defaultValue={tab}>
+        <Tabs defaultValue={tab} disabled={verificationSent}>
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="signin">Sign In</TabsTrigger>
             <TabsTrigger value="signup">Create Account</TabsTrigger>
           </TabsList>
           <TabsContent value="signin">
-            <form onSubmit={handleSignIn} className="border rounded-lg p-6 space-y-4 mt-4">
-              <h2 className="text-xl font-bold">Welcome back</h2>
-              <div><Label>Email</Label><Input type="email" required value={signIn.email} onChange={e=>setSignIn({...signIn, email:e.target.value})}/></div>
-              <div><Label>Password</Label><Input type="password" required value={signIn.password} onChange={e=>setSignIn({...signIn, password:e.target.value})}/></div>
-              <Button type="submit" className="w-full" disabled={loading}>{loading?"Signing in...":"Sign In"}</Button>
-            </form>
+            {verificationSent ? (
+              <div className="border rounded-lg p-6 space-y-4 mt-4 text-center">
+                <h2 className="text-xl font-bold">Check Your Email ✉️</h2>
+                <p className="text-sm text-muted-foreground">
+                  We've sent a verification link to your email. Please click the link to verify your account, then come back here to sign in.
+                </p>
+                <Button onClick={() => setVerificationSent(false)} className="w-full">
+                  Back to Sign In
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={handleSignIn} className="border rounded-lg p-6 space-y-4 mt-4">
+                <h2 className="text-xl font-bold">Welcome back</h2>
+                <div><Label>Email</Label><Input type="email" required value={signIn.email} onChange={e=>setSignIn({...signIn, email:e.target.value})}/></div>
+                <div><Label>Password</Label><Input type="password" required value={signIn.password} onChange={e=>setSignIn({...signIn, password:e.target.value})}/></div>
+                <Button type="submit" className="w-full" disabled={loading}>{loading?"Signing in...":"Sign In"}</Button>
+              </form>
+            )}
           </TabsContent>
           <TabsContent value="signup">
             <form onSubmit={handleSignUp} className="border rounded-lg p-6 space-y-4 mt-4">
