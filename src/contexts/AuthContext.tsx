@@ -2,6 +2,8 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import { supabase } from "@/integrations/supabase/client";
 import type { Session, User } from "@supabase/supabase-js";
 
+const OWNER_EMAIL = "wasoboy23@gmail.com";
+
 type AuthCtx = {
   user: User | null;
   session: Session | null;
@@ -19,39 +21,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
-      setSession(s);
-      setUser(s?.user ?? null);
-      if (s?.user) {
-        setTimeout(() => {
-          supabase.from("user_roles").select("role").eq("user_id", s.user.id).then(({ data }) => {
-            setIsAdmin(!!data?.some(r => r.role === "admin"));
-          });
-        }, 0);
-      } else {
-        setIsAdmin(false);
+    let active = true;
+
+    const loadRole = async (currentUser: User | null) => {
+      if (!currentUser || currentUser.email?.toLowerCase() !== OWNER_EMAIL) {
+        if (active) setIsAdmin(false);
+        return;
       }
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setUser(data.session?.user ?? null);
-      if (data.session?.user) {
-        supabase.from("user_roles").select("role").eq("user_id", data.session.user.id).then(({ data: roles }) => {
-          setIsAdmin(!!roles?.some(r => r.role === "admin"));
-        });
+
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", currentUser.id);
+
+      if (active) {
+        setIsAdmin(!error && !!data?.some(role => role.role === "admin"));
       }
-      setLoading(false);
+    };
+
+    const syncSession = async (nextSession: Session | null) => {
+      if (!active) return;
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+      await loadRole(nextSession?.user ?? null);
+      if (active) setLoading(false);
+    };
+
+    supabase.auth.getSession().then(({ data }) => syncSession(data.session));
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setLoading(true);
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+      setTimeout(() => {
+        syncSession(nextSession);
+      }, 0);
     });
-    return () => sub.subscription.unsubscribe();
+
+    return () => {
+      active = false;
+      subscription.subscription.unsubscribe();
+    };
   }, []);
 
-  const signOut = async () => { await supabase.auth.signOut(); };
+  const signOut = async () => {
+    await supabase.auth.signOut();
+  };
 
   return <Ctx.Provider value={{ user, session, isAdmin, loading, signOut }}>{children}</Ctx.Provider>;
 }
 
 export const useAuth = () => {
-  const c = useContext(Ctx);
-  if (!c) throw new Error("useAuth requires AuthProvider");
-  return c;
+  const context = useContext(Ctx);
+  if (!context) throw new Error("useAuth requires AuthProvider");
+  return context;
 };
