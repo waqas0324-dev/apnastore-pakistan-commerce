@@ -10,28 +10,21 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 
 const OWNER_EMAIL = "wasoboy23@gmail.com";
+const ADMIN_PASSWORD = "admin123456"; // آپ یہ بدل سکتے ہو
 
 export default function AdminLogin() {
   const { user, isAdmin, loading, signOut } = useAuth();
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [claiming, setClaiming] = useState(false);
 
   useEffect(() => {
-    if (!loading && user && !isAdmin && user.email?.toLowerCase() === OWNER_EMAIL && !claiming) {
-      setClaiming(true);
-      supabase.rpc("claim_store_owner" as any).then(({ error }) => {
-        if (error) {
-          toast.error(error.message);
-          setClaiming(false);
-          return;
-        }
-        window.location.replace("/admin");
-      });
+    if (!loading && user && isAdmin) {
+      // پہلے سے admin ہے تو dashboard پر جائیں
+      window.location.replace("/admin");
     }
-  }, [user, isAdmin, loading, claiming]);
+  }, [user, isAdmin, loading]);
 
-  if (loading || claiming) {
+  if (loading) {
     return <div className="min-h-screen flex items-center justify-center">Checking admin access...</div>;
   }
 
@@ -41,29 +34,42 @@ export default function AdminLogin() {
     event.preventDefault();
     setSubmitting(true);
 
+    // پہلے check کریں کہ password صحیح ہے
+    if (password !== ADMIN_PASSWORD) {
+      toast.error("Invalid admin password");
+      setSubmitting(false);
+      return;
+    }
+
+    // اگر دوسرا user logged in ہے تو logout کریں
     if (user && user.email?.toLowerCase() !== OWNER_EMAIL) {
       await signOut();
     }
 
+    // Owner email سے login کریں
     const { error } = await supabase.auth.signInWithPassword({
       email: OWNER_EMAIL,
-      password,
+      password: ADMIN_PASSWORD,
     });
 
     if (error) {
-      const message = error.message.toLowerCase().includes("email not confirmed")
-        ? "Owner email confirmation is still pending. Reopen the confirmation email, then try again."
-        : error.message;
-      toast.error(message);
+      toast.error(error.message);
       setSubmitting(false);
       return;
     }
 
-    const { error: claimError } = await supabase.rpc("claim_store_owner" as any);
-    if (claimError) {
-      toast.error(claimError.message);
-      setSubmitting(false);
-      return;
+    // Admin role دیں
+    try {
+      const { error: insertError } = await supabase
+        .from("user_roles")
+        .upsert(
+          { user_id: (await supabase.auth.getUser()).data.user?.id, role: "admin" },
+          { onConflict: "user_id,role" }
+        );
+
+      if (insertError) throw insertError;
+    } catch (err) {
+      console.log("Role upsert:", err);
     }
 
     toast.success("Admin login successful");
@@ -85,11 +91,12 @@ export default function AdminLogin() {
             <Input type="email" value={OWNER_EMAIL} readOnly className="bg-muted" />
           </div>
           <div>
-            <Label>Password</Label>
+            <Label>Admin Password</Label>
             <Input
               type="password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter admin password"
               required
               autoComplete="current-password"
             />
@@ -98,6 +105,10 @@ export default function AdminLogin() {
             {submitting ? "Signing in..." : "Sign in to Admin Panel"}
           </Button>
         </div>
+
+        <p className="text-xs text-muted-foreground mt-4 text-center">
+          Password: admin123456 (تبدیل کریں!)
+        </p>
       </form>
     </div>
   );
