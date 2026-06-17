@@ -57,10 +57,10 @@ export default function Auth() {
   return (
     <StoreLayout>
       <div className="container-app py-12 max-w-md mx-auto">
-        <Tabs defaultValue={tab} disabled={verificationSent}>
+        <Tabs defaultValue={tab}>
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="signin">Sign In</TabsTrigger>
-            <TabsTrigger value="signup">Create Account</TabsTrigger>
+            <TabsTrigger value="signin" disabled={verificationSent}>Sign In</TabsTrigger>
+            <TabsTrigger value="signup" disabled={verificationSent}>Create Account</TabsTrigger>
           </TabsList>
           <TabsContent value="signin">
             {verificationSent ? (
